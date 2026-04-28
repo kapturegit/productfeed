@@ -2,7 +2,7 @@
 /**
  * Plugin Name: ProductFeed
  * Description: Import affiliate-produkter fra Partner-ads og Adtraction til WooCommerce
- * Version: 1.7.1
+ * Version: 1.8.0
  * Author: Magnus Nøhr
  * Requires at least: 6.0
  * Requires PHP: 8.0
@@ -11,13 +11,15 @@
 
 defined('ABSPATH') || exit;
 
-define('PF_VERSION', '1.7.1');
+define('PF_VERSION', '1.8.0');
 define('PF_PLUGIN_DIR', plugin_dir_path(__FILE__));
 define('PF_PLUGIN_URL', plugin_dir_url(__FILE__));
 define('PF_PLUGIN_FILE', __FILE__);
 
 require_once PF_PLUGIN_DIR . 'includes/class-feed-parser.php';
 require_once PF_PLUGIN_DIR . 'includes/class-feed-cache.php';
+require_once PF_PLUGIN_DIR . 'includes/class-feed-cleanup.php';
+require_once PF_PLUGIN_DIR . 'includes/class-program-monitor.php';
 require_once PF_PLUGIN_DIR . 'includes/class-partnerads-api.php';
 require_once PF_PLUGIN_DIR . 'includes/class-product-importer.php';
 require_once PF_PLUGIN_DIR . 'includes/class-product-updater.php';
@@ -47,6 +49,10 @@ class ProductFeed {
         add_action('admin_menu', [$this, 'admin_menu']);
         add_action('pf_daily_update', [$this, 'run_daily_update']);
         add_action('pf_weekly_feed_sync', [$this, 'run_weekly_feed_sync']);
+
+        // Grace-cleanup kører før selve ugentlige sync, så vi ikke prøver
+        // at hente døde feeds. Priority 5 < default 10.
+        add_action('pf_weekly_feed_sync', [PF_Program_Monitor::class, 'cleanup_long_missing'], 5);
 
         PF_Shortcodes::register();
 
@@ -132,8 +138,12 @@ class ProductFeed {
         add_action('wp_ajax_pf_get_group_products', [PF_Saved_Filters::class, 'ajax_get_group_products']);
         add_action('wp_ajax_pf_remove_from_group', [PF_Saved_Filters::class, 'ajax_remove_from_group']);
         add_action('wp_ajax_pf_refresh_feed', [PF_Feed_Cache::class, 'ajax_refresh']);
+        add_action('wp_ajax_pf_refresh_feed_start', [PF_Feed_Cache::class, 'ajax_refresh_start']);
+        add_action('wp_ajax_pf_refresh_feed_chunk', [PF_Feed_Cache::class, 'ajax_refresh_chunk']);
+        add_action('wp_ajax_pf_refresh_feed_status', [PF_Feed_Cache::class, 'ajax_refresh_status']);
         add_action('wp_ajax_pf_fetch_programs', [PF_Partnerads_API::class, 'ajax_fetch_programs']);
         add_action('wp_ajax_pf_reset_template', [PF_Design_Page::class, 'ajax_reset_template']);
+        add_action('wp_ajax_pf_remove_feed', [PF_Feed_Cleanup::class, 'ajax_remove_feed']);
     }
 
     public function admin_menu(): void {
@@ -270,6 +280,11 @@ class ProductFeed {
     public function run_weekly_feed_sync(): void {
         $feeds = get_option('pf_feeds', []);
         foreach ($feeds as $feed) {
+            // Spring feeds over der er flagget som missing — de er enten
+            // i grace-perioden (cache er allerede ryddet) eller venter på cleanup.
+            if (!empty($feed['missing_since'])) {
+                continue;
+            }
             if (!empty($feed['url'])) {
                 PF_Feed_Cache::refresh_partnerads_feed($feed['url']);
             }

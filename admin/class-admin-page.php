@@ -19,22 +19,48 @@ class PF_Admin_Page {
                 <?php if (empty($feeds)): ?>
                     <p>Ingen feeds tilføjet endnu. Gå til <a href="<?php echo admin_url('admin.php?page=productfeed-settings'); ?>">Indstillinger</a> for at tilføje dine feed-URLs.</p>
                 <?php else: ?>
-                    <table class="widefat striped" style="max-width:800px;">
+                    <table class="widefat striped" style="max-width:900px;">
                         <thead>
                             <tr><th>Shop</th><th>Feed URL</th><th>Produkter</th><th>Sidst opdateret</th><th></th></tr>
                         </thead>
                         <tbody>
                         <?php foreach ($feeds as $i => $feed): ?>
-                            <tr>
-                                <td><strong><?php echo esc_html($feed['name'] ?: ucfirst($feed['source'])); ?></strong></td>
+                            <?php
+                            $is_missing = !empty($feed['missing_since']);
+                            $days_left = $is_missing ? PF_Program_Monitor::days_until_cleanup($feed) : null;
+                            $row_style = $is_missing ? ' style="background:#fff8e5;"' : '';
+                            ?>
+                            <tr<?php echo $row_style; ?>>
+                                <td>
+                                    <strong><?php echo esc_html($feed['name'] ?: ucfirst($feed['source'])); ?></strong>
+                                    <?php if ($is_missing): ?>
+                                        <div style="margin-top:6px;padding:6px 10px;background:#ffeaa7;border-left:3px solid #d68910;font-size:12px;line-height:1.4;">
+                                            ⚠ <strong>Programmet er ikke længere godkendt på Partner-ads</strong><br>
+                                            Markeret <?php echo esc_html(date('d-m-Y', strtotime($feed['missing_since']))); ?>.
+                                            <?php if ($days_left > 0): ?>
+                                                WC-produkter trashes automatisk om <?php echo $days_left; ?> dag<?php echo $days_left === 1 ? '' : 'e'; ?>.
+                                            <?php else: ?>
+                                                Grace-periode udløbet — auto-cleanup kører ved næste ugentlige sync.
+                                            <?php endif; ?>
+                                        </div>
+                                    <?php endif; ?>
+                                </td>
                                 <td><code style="font-size:11px;"><?php echo esc_html(substr($feed['url'], 0, 80)); ?>...</code></td>
                                 <td><?php echo isset($stats[$feed['url']]) ? number_format($stats[$feed['url']]['count']) : '0'; ?></td>
                                 <td><?php echo isset($stats[$feed['url']]) ? esc_html($stats[$feed['url']]['last_updated']) : 'Aldrig'; ?></td>
                                 <td>
-                                    <button class="button pf-refresh-feed"
+                                    <?php if (!$is_missing): ?>
+                                        <button class="button pf-refresh-feed"
+                                                data-url="<?php echo esc_attr($feed['url']); ?>"
+                                                data-source="<?php echo esc_attr($feed['source']); ?>">
+                                            Opdater nu
+                                        </button>
+                                    <?php endif; ?>
+                                    <button class="button pf-delete-shop"
                                             data-url="<?php echo esc_attr($feed['url']); ?>"
-                                            data-source="<?php echo esc_attr($feed['source']); ?>">
-                                        Opdater nu
+                                            data-name="<?php echo esc_attr($feed['name'] ?: $feed['source']); ?>"
+                                            style="color:#a00;">
+                                        Fjern shop
                                     </button>
                                 </td>
                             </tr>

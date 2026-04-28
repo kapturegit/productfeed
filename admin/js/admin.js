@@ -311,29 +311,170 @@
     }
 
     // =========================================================================
-    // Opdater feed
+    // Opdater feed (chunked med progress)
     // =========================================================================
 
     $(document).on('click', '.pf-refresh-feed', function() {
         var $btn = $(this);
+        var $row = $btn.closest('tr');
         var url = $btn.data('url');
         var source = $btn.data('source');
 
-        $btn.prop('disabled', true).text('Opdaterer...');
+        // Opret progress-bar under knappen
+        var $progress = $row.find('.pf-sync-progress');
+        if (!$progress.length) {
+            $btn.after(
+                '<div class="pf-sync-progress" style="margin-top:6px;min-width:220px;">' +
+                    '<div class="pf-sync-status" style="font-size:12px;color:#666;margin-bottom:3px;">Henter feed...</div>' +
+                    '<div style="background:#e0e0e0;border-radius:3px;height:16px;overflow:hidden;">' +
+                        '<div class="pf-sync-bar" style="background:#0073aa;height:100%;width:0%;transition:width 0.3s;border-radius:3px;"></div>' +
+                    '</div>' +
+                    '<div class="pf-sync-detail" style="font-size:11px;color:#999;margin-top:2px;"></div>' +
+                '</div>'
+            );
+            $progress = $row.find('.pf-sync-progress');
+        }
+
+        $btn.prop('disabled', true).text('Henter feed...');
+        $progress.show();
+        $progress.find('.pf-sync-status').text('Downloader feed fra server...');
+        $progress.find('.pf-sync-bar').css('width', '0%');
+        $progress.find('.pf-sync-detail').text('Dette kan tage et par minutter for store feeds.');
+
+        // Fase 1: Download feed til server
+        $.post(pfAdmin.ajaxUrl, {
+            action: 'pf_refresh_feed_start',
+            nonce: pfAdmin.nonce,
+            feed_url: url
+        }, function(res) {
+            if (!res.success) {
+                $btn.prop('disabled', false).text('Opdater nu');
+                $progress.find('.pf-sync-status').text('Fejl: ' + (res.data || 'Ukendt fejl')).css('color', '#dc3232');
+                return;
+            }
+
+            var total = res.data.total;
+            $progress.find('.pf-sync-status').text('Importerer 0 / ' + total.toLocaleString('da-DK') + ' produkter...').css('color', '#666');
+            $btn.text('Importerer...');
+
+            // Fase 2: Processer i chunks
+            processChunk(url, 0, total, $btn, $progress);
+        }).fail(function() {
+            $btn.prop('disabled', false).text('Opdater nu');
+            $progress.find('.pf-sync-status').text('Netværksfejl — prøv igen.').css('color', '#dc3232');
+        });
+    });
+
+    function processChunk(feedUrl, offset, total, $btn, $progress) {
+        $.post(pfAdmin.ajaxUrl, {
+            action: 'pf_refresh_feed_chunk',
+            nonce: pfAdmin.nonce,
+            feed_url: feedUrl,
+            offset: offset
+        }, function(res) {
+            if (!res.success) {
+                $btn.prop('disabled', false).text('Opdater nu');
+                $progress.find('.pf-sync-status').text('Fejl: ' + (res.data || 'Ukendt fejl')).css('color', '#dc3232');
+                return;
+            }
+
+            var processed = res.data.processed;
+            var pct = Math.round((processed / total) * 100);
+            $progress.find('.pf-sync-bar').css('width', pct + '%');
+
+            if (res.data.done) {
+                $progress.find('.pf-sync-status').text(processed.toLocaleString('da-DK') + ' produkter importeret!').css('color', '#46b450');
+                $progress.find('.pf-sync-detail').text('Færdig! Siden genindlæses...');
+                $btn.text('Færdig!');
+                setTimeout(function() { location.reload(); }, 1500);
+            } else {
+                $progress.find('.pf-sync-status').text('Importerer ' + processed.toLocaleString('da-DK') + ' / ' + total.toLocaleString('da-DK') + ' produkter...');
+                $progress.find('.pf-sync-detail').text(pct + '% — chunk færdig, henter næste...');
+                // Processer næste chunk
+                processChunk(feedUrl, processed, total, $btn, $progress);
+            }
+        }).fail(function() {
+            // Ved netværksfejl, prøv igen efter 3 sekunder
+            $progress.find('.pf-sync-detail').text('Netværksfejl — prøver igen om 3 sek...');
+            setTimeout(function() {
+                processChunk(feedUrl, offset, total, $btn, $progress);
+            }, 3000);
+        });
+    }
+
+    // =========================================================================
+    // Fjern shop (manuel cleanup af feed + cache + WC-produkter)
+    // =========================================================================
+
+    $(document).on('click', '.pf-delete-shop', function() {
+        var $btn = $(this);
+        var url = $btn.data('url');
+        var name = $btn.data('name') || 'denne shop';
+
+        var msg = 'Fjern "' + name + '" helt?\n\n' +
+            'Dette sletter cachede produkter fra søgning og flytter alle ' +
+            'WooCommerce-produkter fra denne shop til papirkurv.\n\n' +
+            'Produkterne kan gendannes fra papirkurv i 30 dage.';
+
+        if (!confirm(msg)) {
+            return;
+        }
+
+        $btn.prop('disabled', true).text('Fjerner...');
 
         $.post(pfAdmin.ajaxUrl, {
-            action: 'pf_refresh_feed',
+            action: 'pf_remove_feed',
             nonce: pfAdmin.nonce,
-            feed_url: url,
-            source: source
+            feed_url: url
         }, function(res) {
-            $btn.prop('disabled', false).text('Opdater nu');
             if (res.success) {
-                alert(res.data.message);
+                var d = res.data;
+                alert('Færdig: ' + d.cache_deleted + ' cachede produkter slettet, ' +
+                      d.wc_trashed + ' WooCommerce-produkter flyttet til papirkurv.');
                 location.reload();
             } else {
                 alert('Fejl: ' + (res.data || 'Ukendt fejl'));
+                $btn.prop('disabled', false).text('Fjern shop');
             }
+        }).fail(function() {
+            alert('Netværksfejl — prøv igen.');
+            $btn.prop('disabled', false).text('Fjern shop');
+        });
+    });
+
+    // Tjek om der allerede kører en sync ved pageload
+    $(document).ready(function() {
+        $('.pf-refresh-feed').each(function() {
+            var $btn = $(this);
+            var url = $btn.data('url');
+
+            $.post(pfAdmin.ajaxUrl, {
+                action: 'pf_refresh_feed_status',
+                nonce: pfAdmin.nonce,
+                feed_url: url
+            }, function(res) {
+                if (res.success && res.data.status === 'processing' && res.data.total > 0) {
+                    // Der kører allerede en sync — genoptag UI
+                    var $row = $btn.closest('tr');
+                    $btn.after(
+                        '<div class="pf-sync-progress" style="margin-top:6px;min-width:220px;">' +
+                            '<div class="pf-sync-status" style="font-size:12px;color:#666;margin-bottom:3px;"></div>' +
+                            '<div style="background:#e0e0e0;border-radius:3px;height:16px;overflow:hidden;">' +
+                                '<div class="pf-sync-bar" style="background:#0073aa;height:100%;width:0%;transition:width 0.3s;border-radius:3px;"></div>' +
+                            '</div>' +
+                            '<div class="pf-sync-detail" style="font-size:11px;color:#999;margin-top:2px;"></div>' +
+                        '</div>'
+                    );
+                    var $progress = $row.find('.pf-sync-progress');
+                    var pct = Math.round((res.data.processed / res.data.total) * 100);
+                    $progress.find('.pf-sync-bar').css('width', pct + '%');
+                    $progress.find('.pf-sync-status').text('Genoptager import: ' + res.data.processed.toLocaleString('da-DK') + ' / ' + res.data.total.toLocaleString('da-DK') + ' produkter...');
+                    $btn.prop('disabled', true).text('Importerer...');
+
+                    // Genoptag chunking
+                    processChunk(url, res.data.processed, res.data.total, $btn, $progress);
+                }
+            });
         });
     });
 

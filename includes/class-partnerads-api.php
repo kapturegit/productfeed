@@ -49,6 +49,9 @@ class PF_Partnerads_API {
             set_transient('pf_last_api_error', 'Kunne ikke parse programmer fra svar. Preview: ' . $preview, 300);
         } else {
             delete_transient('pf_last_api_error');
+            // Detekter programmer der er forsvundet fra approved-listen.
+            // Kører kun når listen er bekræftet non-tom — så API-fejl ikke flagger alt.
+            PF_Program_Monitor::mark_missing_programs($programs);
         }
 
         return $programs;
