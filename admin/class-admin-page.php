@@ -11,7 +11,7 @@ class PF_Admin_Page {
         $feeds = get_option('pf_feeds', []);
         ?>
         <div class="wrap">
-            <h1>ProductFeed — Søg produkter</h1>
+            <h1>Kapture Product Feed — Søg produkter</h1>
 
             <!-- Feed Status -->
             <div class="pf-feed-status" style="margin:20px 0;padding:15px;background:#fff;border:1px solid #ccd0d4;">
@@ -285,7 +285,7 @@ class PF_Admin_Page {
         }
         ?>
         <div class="wrap">
-            <h1>ProductFeed — Indstillinger</h1>
+            <h1>Kapture Product Feed — Indstillinger</h1>
 
             <form method="post">
                 <?php wp_nonce_field('pf_settings'); ?>

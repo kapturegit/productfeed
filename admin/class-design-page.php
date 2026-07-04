@@ -32,7 +32,7 @@ class PF_Design_Page {
 
         ?>
         <div class="wrap">
-            <h1>ProductFeed — Design</h1>
+            <h1>Kapture Product Feed — Design</h1>
 
             <nav class="nav-tab-wrapper" style="margin-bottom:20px;">
                 <a href="?page=productfeed-design&tab=catalog"
