@@ -1,8 +1,8 @@
 <?php
 /**
- * Plugin Name: ProductFeed
+ * Plugin Name: Kapture Product Feed
  * Description: Import affiliate-produkter fra Partner-ads og Adtraction til WooCommerce
- * Version: 1.8.0
+ * Version: 1.8.1
  * Author: Magnus Nøhr
  * Requires at least: 6.0
  * Requires PHP: 8.0
@@ -11,7 +11,7 @@
 
 defined('ABSPATH') || exit;
 
-define('PF_VERSION', '1.8.0');
+define('PF_VERSION', '1.8.1');
 define('PF_PLUGIN_DIR', plugin_dir_path(__FILE__));
 define('PF_PLUGIN_URL', plugin_dir_url(__FILE__));
 define('PF_PLUGIN_FILE', __FILE__);
@@ -148,8 +148,8 @@ class ProductFeed {
 
     public function admin_menu(): void {
         add_menu_page(
-            'ProductFeed',
-            'ProductFeed',
+            'Kapture Product Feed',
+            'Kapture Product Feed',
             'manage_options',
             'productfeed',
             [PF_Admin_Page::class, 'render'],

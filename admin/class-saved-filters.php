@@ -12,7 +12,7 @@ class PF_Saved_Filters {
         $filters = $wpdb->get_results("SELECT * FROM $table ORDER BY name ASC");
         ?>
         <div class="wrap">
-            <h1>ProductFeed — Produktgrupper</h1>
+            <h1>Kapture Product Feed — Produktgrupper</h1>
             <p>Dine gemte produktgrupper. Brug shortcoden til at vise produkterne på din side.</p>
 
             <div class="pf-layout-guide" style="background:#fff;border:1px solid #ccd0d4;padding:20px 24px;margin:16px 0 24px;max-width:1000px;">
